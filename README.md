@@ -61,7 +61,7 @@ Defaults are in `defaults/main.yaml`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `docker_packages` | `[docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin]` | Packages to install from Docker's repository. Add `docker-buildx-plugin` for `docker buildx` and Compose builds. |
+| `docker_packages` | `[docker-ce, docker-ce-cli, containerd.io, docker-compose-plugin, docker-buildx-plugin]` | Packages to install from Docker's repository. `docker-buildx-plugin` provides `docker buildx`, which `docker compose build` uses. |
 | `docker_package_state` | `present` | `present` installs missing packages only. `latest` upgrades them on every run. Ignored when `docker_version` is set. |
 | `docker_version` | `""` | Pins `docker-ce` and `docker-ce-cli` to this apt version, for example `5:29.10.1-1~debian.13~trixie`. The version includes the release codename, so update it after a release upgrade. `containerd.io` and the plugins are versioned separately and are not pinned. A version older than the installed one fails; the role does not downgrade. List versions with `apt-cache madison docker-ce`. |
 | `docker_apt_repository_url` | `https://download.docker.com/linux/{{ ansible_facts['distribution'] \| lower }}` | Repository URI. |

@@ -6,6 +6,7 @@ docker_packages:
   - docker-ce-cli
   - containerd.io
   - docker-compose-plugin
+  - docker-buildx-plugin
 
 # `present` installs missing packages and never upgrades installed ones.
 # `latest` upgrades the packages to the newest version in the repository on
