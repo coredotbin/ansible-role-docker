@@ -1,20 +1,40 @@
 ---
 
+- name: Remove files left by earlier versions of this role
+  ansible.builtin.import_tasks: legacy.yaml
+
 - name: Ensure prerequisite packages are installed
-  include_tasks: prereqs.yaml
+  ansible.builtin.import_tasks: prereqs.yaml
 
-- name: Install apt repository
-  include_tasks: repo.yaml
+- name: Configure the Docker apt repository
+  ansible.builtin.import_tasks: repo.yaml
 
-- name: Install the latest docker-ce packages
+# In check mode the new source is not written and apt cannot read it, so apt
+# cannot tell which packages it would install or upgrade from it.
+- name: Note that package changes cannot be predicted in check mode
+  ansible.builtin.debug:
+    msg: >-
+      The Docker apt source or key changes in this run. Check mode cannot
+      predict which Docker packages apt would install or upgrade from it;
+      the package install task is skipped.
+  when:
+    - ansible_check_mode
+    - docker_apt_source is changed or docker_apt_key is changed
+
+- name: Install the Docker packages
   ansible.builtin.apt:
-    name: "{{ item }}"
-    state: latest
+    name: "{{ docker_apt_packages }}"
+    state: "{{ 'present' if docker_version else docker_package_state }}"
     update_cache: true
-  with_items:
-    - docker-ce
-    - docker-ce-cli
-    - containerd.io
-    - docker-compose-plugin
-  notify:
-    - Restart Docker daemon
+  vars:
+    docker_apt_packages: >-
+      {{ docker_packages if not docker_version else docker_packages
+         | map('regex_replace', '^(docker-ce|docker-ce-cli)$',
+               '\1=' ~ docker_version)
+         | list }}
+  when: >-
+    not (ansible_check_mode
+         and (docker_apt_source is changed or docker_apt_key is changed))
+
+- name: Check the release of the installed Docker packages
+  ansible.builtin.import_tasks: release.yaml

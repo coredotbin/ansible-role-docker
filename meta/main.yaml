@@ -1,11 +1,15 @@
 ---
 galaxy_info:
   role_name: docker
+  namespace: coredotbin
   author: Corbin Bartsch
-  description: Configuration for Docker host servers
+  description: Install Docker Engine from Docker's apt repository on Debian
   issue_tracker_url: https://git.cbarts.net/coredotbin/ansible-role-docker/issues
   license: GPLv2
-  min_ansible_version: 2.4
+  min_ansible_version: "2.10"
   platforms:
     - name: Debian
-      versions: all
+      versions:
+        - bookworm
+        - trixie
+dependencies: []

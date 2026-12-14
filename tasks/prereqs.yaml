@@ -2,11 +2,8 @@
 
 - name: Ensure prerequisite packages are installed
   ansible.builtin.apt:
-    name: "{{ item }}"
-    state: latest
+    name:
+      - ca-certificates
+    state: present
     update_cache: true
-  with_items:
-    - ca-certificates
-    - curl
-    - gnupg
-    - lsb-release
+    cache_valid_time: 3600
