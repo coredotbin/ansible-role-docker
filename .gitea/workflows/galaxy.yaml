@@ -1,0 +1,122 @@
+---
+# Lint the role, then import it into Ansible Galaxy.
+#
+# Galaxy imports the role from the GitHub push mirror, not from Gitea, and
+# turns the repository's tags into role versions. Runs on pushes to master
+# (including merged pull requests) and on pushed release tags (vX.Y.Z), so
+# that a new tag becomes a Galaxy version. Needs the GALAXY_API_KEY
+# repository secret.
+name: Galaxy import
+
+on:  # yamllint disable-line rule:truthy
+  push:
+    branches:
+      - master
+    tags:
+      - "v*.*.*"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v3
+        with:
+          github-server-url: https://git.cbarts.net
+
+      - name: Create a virtualenv for the linters
+        # The runner's cache server is unreachable from job containers, so
+        # avoid actions that use it (setup-python with cache, setup-uv) and
+        # use the image's Python.
+        run: |
+          python3 -m venv /tmp/lint-venv
+          echo "/tmp/lint-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Install the linters
+        run: pip install --quiet yamllint==1.38.0 ansible-lint==26.11.1
+
+      - name: Run yamllint
+        run: yamllint .
+
+      - name: Run ansible-lint
+        run: ansible-lint
+
+  import:
+    needs: lint
+    runs-on: ubuntu-latest
+    # The mirror wait is bounded, but ansible-galaxy waits for the import
+    # without a limit; do not let a stuck import hold the queue.
+    timeout-minutes: 30
+    # Queue imports instead of running them side by side.
+    concurrency:
+      group: galaxy-import
+      cancel-in-progress: false
+    env:
+      MIRROR_URL: https://github.com/coredotbin/ansible-role-docker
+      SOURCE_URL: https://git.cbarts.net/coredotbin/ansible-role-docker
+    steps:
+      - name: Check that the Galaxy API key is set
+        env:
+          GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
+        run: |
+          if [ -z "${GALAXY_API_KEY:-}" ]; then
+            echo "::error::The GALAXY_API_KEY repository secret is empty." \
+              "Create a token at https://galaxy.ansible.com/ui/token and" \
+              "add it in the repository's Actions secrets."
+            exit 1
+          fi
+
+      - name: Wait for the GitHub mirror to have this commit
+        id: mirror
+        run: |
+          set -eu
+          ref="$GITHUB_REF"
+          # Print the object a ref points to and, for an annotated tag, the
+          # commit it peels to. GITHUB_SHA may be either for a tag.
+          resolve() {
+            git ls-remote "$1" "$ref" "$ref^{}" | awk -v r="$ref" '
+              $2 == r || $2 == r "^{}" { s = s (s == "" ? "" : " ") $1 }
+              END { print s }'
+          }
+          has_sha() {
+            case " $1 " in *" $GITHUB_SHA "*) return 0 ;; esac
+            return 1
+          }
+          deadline=$(( $(date +%s) + 600 ))
+          while :; do
+            mirrored=$(resolve "$MIRROR_URL" || true)
+            if has_sha "$mirrored"; then
+              echo "The mirror has $ref at $GITHUB_SHA."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # A newer push moved the ref; its own run imports it.
+            current=$(resolve "$SOURCE_URL" || true)
+            if [ -n "$current" ] && ! has_sha "$current"; then
+              echo "$ref has moved on to $current; skipping this import."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::After 10 minutes, $MIRROR_URL has $ref at" \
+                "'${mirrored:-nothing}', not $GITHUB_SHA. Check the push" \
+                "mirror in the repository settings, then re-run this job."
+              exit 1
+            fi
+            echo "Waiting for the mirror: $ref is '${mirrored:-missing}'."
+            sleep 15
+          done
+
+      - name: Install ansible-core
+        if: steps.mirror.outputs.ready == 'true'
+        run: |
+          python3 -m venv /tmp/galaxy-venv
+          /tmp/galaxy-venv/bin/pip install --quiet ansible-core
+
+      - name: Import the role into Galaxy
+        if: steps.mirror.outputs.ready == 'true'
+        env:
+          GALAXY_API_KEY: ${{ secrets.GALAXY_API_KEY }}
+        run: >-
+          /tmp/galaxy-venv/bin/ansible-galaxy role import
+          --token "$GALAXY_API_KEY" coredotbin ansible-role-docker

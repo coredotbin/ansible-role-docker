@@ -31,6 +31,9 @@ build; the checks are linters and container tests.
 - `meta/main.yaml`: Galaxy metadata (`namespace: coredotbin`,
   `role_name: docker`, platforms, `min_ansible_version`). It is excluded from
   `yamllint` and `ansible-lint`, so check it by eye.
+- `.gitea/workflows/galaxy.yaml`: on pushes to `master` and on release
+  tags, lints the role and imports it into Galaxy (see "Releases"). It is
+  the repository's only CI.
 - `molecule/` may exist in a checkout. It is the owner's untracked work: do
   not stage, edit, move or delete it.
 
@@ -112,9 +115,27 @@ Never run the role against real hosts. Test in throwaway containers:
 - Release tags use full semantic versions with a `v` prefix: `v1.0.0`,
   `v1.1.0`, `v1.0.1`, not `v1.0`. The first release is `v1.0.0`. Do not
   create or push tags unless the owner asks.
-- Galaxy builds role versions from git tags. Tags reach GitHub through the
-  push mirror, and Galaxy only sees a new tag after the role is imported
-  again.
+- Galaxy imports the role from the GitHub mirror, not from Gitea, and builds
+  role versions from its git tags. Tags and commits reach GitHub through
+  Gitea's push mirror, which runs asynchronously after each push.
+- `.gitea/workflows/galaxy.yaml` runs on every push to `master` (including
+  merged pull requests) and on every pushed `v*.*.*` tag. Its `lint` job runs
+  `yamllint` and `ansible-lint`. Its `import` job then:
+  1. fails if the `GALAXY_API_KEY` repository secret is empty;
+  2. polls `git ls-remote` on the GitHub mirror for up to 10 minutes until
+     the pushed ref is at the pushed commit, and fails with a message if it
+     never is. If the ref on Gitea has meanwhile moved to a newer commit, it
+     skips the import and leaves it to that push's run;
+  3. runs `ansible-galaxy role import coredotbin ansible-role-docker`.
+  Imports are queued in one concurrency group, `galaxy-import`.
+- The workflow needs Actions enabled on the repository and a Galaxy API
+  token (from https://galaxy.ansible.com/ui/token) in the `GALAXY_API_KEY`
+  secret. Never print the token or run the import yourself.
+- Job containers cannot reach the runner's Actions cache server, so steps
+  that use it (`actions/cache`, `setup-python` with a cache, `setup-uv`)
+  stall. Keep the workflow's plain `python3 -m venv` installs.
+- To change the wait logic, test it locally against GitHub with read-only
+  `git ls-remote`; do not call Galaxy endpoints that need a token.
 
 ## Style
 
