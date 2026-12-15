@@ -1,0 +1,31 @@
+---
+
+# Earlier versions of this role wrote a one-line docker.list, signed by a
+# dearmored key in docker.gpg. Remove the list before apt runs, so the Docker
+# repository is never defined twice. Remove the key only when no other apt
+# source refers to it.
+
+- name: Remove the legacy Docker repository file
+  ansible.builtin.file:
+    path: /etc/apt/sources.list.d/docker.list
+    state: absent
+
+- name: Find other apt sources that use the legacy Docker key
+  ansible.builtin.find:
+    paths:
+      - /etc/apt
+      - /etc/apt/sources.list.d
+    patterns:
+      - sources.list
+      - "*.list"
+      - "*.sources"
+    excludes:
+      - docker.list
+    contains: '.*/etc/apt/keyrings/docker\.gpg'
+  register: docker_legacy_key_users
+
+- name: Remove the legacy Docker key
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/docker.gpg
+    state: absent
+  when: docker_legacy_key_users.matched == 0

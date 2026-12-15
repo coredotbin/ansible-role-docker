@@ -1,0 +1,33 @@
+---
+
+# Packages to install from Docker's apt repository.
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-compose-plugin
+  - docker-buildx-plugin
+
+# `present` installs missing packages and never upgrades installed ones.
+# `latest` upgrades the packages to the newest version in the repository on
+# every run. Ignored (treated as `present`) when `docker_version` is set.
+docker_package_state: present
+
+# Pin docker-ce and docker-ce-cli to this apt version string, for example
+# "5:29.10.1-1~debian.13~trixie". The string includes the Debian release, so
+# it has to be changed after a release upgrade. Empty means no pin.
+docker_version: ""
+
+# Docker's apt repository and signing key.
+docker_apt_repository_url: >-
+  https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}
+docker_apt_key_url: "{{ docker_apt_repository_url }}/gpg"
+docker_apt_key_path: /etc/apt/keyrings/docker.asc
+docker_apt_suite: "{{ ansible_facts['distribution_release'] }}"
+docker_apt_components:
+  - stable
+
+# Fail, instead of only warning, when installed Docker packages were built for
+# a different release than the host runs (for example after a Debian release
+# upgrade).
+docker_fail_on_release_mismatch: false

@@ -1,0 +1,42 @@
+---
+
+# Docker's packages carry the release they were built for in their version,
+# for example 5:29.10.1-1~debian.13~trixie. After a release upgrade, the
+# installed packages keep the old release until they are upgraded.
+
+- name: Gather installed package versions
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Find Docker packages built for another release
+  ansible.builtin.set_fact:
+    docker_release_mismatch: >-
+      {{ docker_packages
+         | select('in', ansible_facts['packages'])
+         | map('extract', ansible_facts['packages'])
+         | map('first')
+         | selectattr('version', 'search', '~[a-z]+[.][0-9.]+~[a-z]+$')
+         | rejectattr('version', 'search', '~' ~ docker_apt_suite ~ '$')
+         | items2dict(key_name='name', value_name='version') }}
+
+- name: Warn about Docker packages built for another release
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: these Docker packages were built for another release than
+      {{ docker_apt_suite }}:
+      {{ docker_release_mismatch }}.
+      They are not upgraded while docker_package_state is present; set it
+      to latest to upgrade them.
+  when:
+    - docker_release_mismatch | length > 0
+    - not (docker_fail_on_release_mismatch | bool)
+
+- name: Fail on Docker packages built for another release
+  ansible.builtin.fail:
+    msg: >-
+      These Docker packages were built for another release than
+      {{ docker_apt_suite }}:
+      {{ docker_release_mismatch }}.
+  when:
+    - docker_release_mismatch | length > 0
+    - docker_fail_on_release_mismatch | bool
