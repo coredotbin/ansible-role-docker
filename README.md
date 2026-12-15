@@ -88,6 +88,30 @@ Upgrade Docker on purpose, once:
 ansible-playbook site.yaml -e docker_package_state=latest
 ```
 
+## Releases
+
+Release tags are full semantic versions with a `v` prefix, for example
+`v1.0.0`. Ansible Galaxy imports the role as `coredotbin.docker` from the
+GitHub mirror, https://github.com/coredotbin/ansible-role-docker, and turns
+its tags into role versions.
+
+The Gitea Actions workflow `.gitea/workflows/galaxy.yaml` runs on every push
+to `master` and on every pushed `v*.*.*` tag. It lints the role, waits (up to
+10 minutes) until the push mirror has copied the pushed commit or tag to
+GitHub, then runs `ansible-galaxy role import`. It needs:
+
+- Actions enabled on the repository;
+- the push mirror to GitHub;
+- a Galaxy API token, from https://galaxy.ansible.com/ui/token, in the
+  `GALAXY_API_KEY` repository secret.
+
+To release, tag `master` and push the tag:
+
+```sh
+git tag -s v1.0.0 -m v1.0.0
+git push origin v1.0.0
+```
+
 ## License
 
 GPLv2
